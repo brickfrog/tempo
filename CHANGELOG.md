@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-07
+
+### Added
+
+- `DateTime::from_unix_seconds_checked` returns `None` when the UTC year
+  falls outside the range of `Date.year`. `to_unix_millis_checked` and
+  `to_unix_micros_checked` return `None` when the whole-unit count overflows.
+
+### Changed
+
+- **Breaking change.** Construct `YearMonth` with `YearMonth::new(year, month)`
+  or `YearMonth::parse`. External record literals and record updates could
+  bypass month validation and are now rejected. Both fields remain readable.
+
+### Fixed
+
+- `Date::add_days` and `DateTime::from_unix_seconds` now clamp a wrapped
+  February 29 to February 28 when the resulting year is a common year.
+- Corrected the README's Unix nanosecond formatting example and included all
+  MoonBit examples in the package test suite.
+
 ## [0.8.2] - 2026-11-26
 
 ### Fixed

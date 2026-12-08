@@ -42,7 +42,7 @@ pub(all) struct Period {
 ///|
 /// A calendar year and month in the proleptic Gregorian calendar.
 #derive(Eq, Compare, Hash, Debug)
-pub(all) struct YearMonth {
+pub struct YearMonth {
   year : Int32
   month : Int32 // 1–12
 }
@@ -429,7 +429,10 @@ fn civil_from_days64(z : Int64) -> (Int64, Int32, Int32) {
 ///|
 fn civil_from_days(z : Int64) -> (Int32, Int32, Int32) {
   let (y64, m, d) = civil_from_days64(z)
-  (y64.to_int(), m, d)
+  let year = y64.to_int()
+  // February 29 can land in a non-leap century when the year wraps.
+  let day = if m == 2 && d == 29 && !is_leap_year(year) { 28 } else { d }
+  (year, m, day)
 }
 
 ///|
@@ -881,7 +884,8 @@ pub fn Date::end_of_quarter(self : Date) -> Date {
 /// Add a signed number of calendar days to this date (proleptic Gregorian).
 ///
 /// This infallible operation wraps if the resulting year falls outside the
-/// `Int` year envelope. Use `Date::add_days_checked` to get `None` instead.
+/// `Int` year envelope. A leap day becomes February 28 if the wrapped year
+/// is a common year. Use `Date::add_days_checked` to detect year overflow.
 pub fn Date::add_days(self : Date, days : Int32) -> Date {
   let base = days_from_civil(self.year, self.month, self.day)
   let (y, m, d) = civil_from_days(base + days.to_int64())
@@ -1752,8 +1756,10 @@ pub fn DateTime::round_to(
 
 ///|
 /// Convert a Unix timestamp (seconds since 1970-01-01T00:00:00Z) to a `DateTime`.
-/// Negative values represent dates before the Unix epoch. The year range is
-/// limited by what `Int64` can represent as days (~±100 billion years).
+/// Timestamps from -67_768_100_567_971_200 through 67_767_976_233_532_799
+/// inclusive round-trip exactly. Outside that range the year wraps to `Int`
+/// and February 29 becomes February 28 if the wrapped year is a common year.
+/// Use `from_unix_seconds_checked` to detect year overflow.
 pub fn DateTime::from_unix_seconds(ts : Int64) -> DateTime {
   let secs_per_day = 86400L
   let days = floor_div64(ts, secs_per_day)
@@ -1765,6 +1771,24 @@ pub fn DateTime::from_unix_seconds(ts : Int64) -> DateTime {
   {
     date: { year, month, day, },
     time: { hour, minute, second, nanosecond: 0, },
+  }
+}
+
+///|
+let min_unix_seconds : Int64 = days_from_civil(@int.MIN_VALUE, 1, 1) * 86_400L
+
+///|
+let max_unix_seconds : Int64 = days_from_civil(@int.MAX_VALUE, 12, 31) * 86_400L +
+  86_399L
+
+///|
+/// Convert whole Unix seconds to a `DateTime`, returning `None` if the UTC
+/// calendar year falls outside the range of `Date.year`.
+pub fn DateTime::from_unix_seconds_checked(ts : Int64) -> DateTime? {
+  if ts < min_unix_seconds || ts > max_unix_seconds {
+    None
+  } else {
+    Some(DateTime::from_unix_seconds(ts))
   }
 }
 
@@ -1836,47 +1860,58 @@ pub fn DateTime::max_unix_nanos() -> Int64 {
 /// Returns `None` when the instant is outside the representable `Int64`
 /// nanosecond range.
 pub fn DateTime::to_unix_nanos_checked(self : DateTime) -> Int64? {
+  self.to_unix_units_checked(1L)
+}
+
+///|
+fn DateTime::to_unix_units_checked(
+  self : DateTime,
+  nanos_per_unit : Int64,
+) -> Int64? {
   let sec = self.to_unix_seconds()
-  let ns = self.time.nanosecond.to_int64()
-  let min_sec = floor_div64(int64_min_value, ns_per_sec)
-  let min_ns_remainder = int64_min_value % ns_per_sec
-  let min_ns = if min_ns_remainder < 0L {
-    min_ns_remainder + ns_per_sec
+  let scale = ns_per_sec / nanos_per_unit
+  let fraction = self.time.nanosecond.to_int64() / nanos_per_unit
+  // Before the epoch, count back from the following second. The whole-second
+  // product then fits even when the final result is exactly Int64's minimum.
+  let (whole, remainder) = if sec < 0L {
+    (sec + 1L, fraction - scale)
   } else {
-    min_ns_remainder
+    (sec, fraction)
   }
-  let max_sec = int64_max_value / ns_per_sec
-  let max_ns = int64_max_value % ns_per_sec
-  if sec < min_sec ||
-    sec > max_sec ||
-    (sec == min_sec && ns < min_ns) ||
-    (sec == max_sec && ns > max_ns) {
+  if whole < int64_min_value / scale || whole > int64_max_value / scale {
     None
-  } else if sec == min_sec {
-    Some(int64_min_value + (ns - min_ns))
   } else {
-    let prod = sec * ns_per_sec
-    if sec != 0L && prod / ns_per_sec != sec {
-      None
-    } else if prod > int64_max_value - ns {
-      None
-    } else {
-      Some(prod + ns)
-    }
+    checked_i64_add(whole * scale, remainder)
   }
 }
 
 ///|
-/// Convert this `DateTime` to a Unix timestamp in milliseconds.
+/// Return whole Unix milliseconds, rounding down. The result wraps on
+/// `Int64` overflow. Use `to_unix_millis_checked` to detect overflow.
 pub fn DateTime::to_unix_millis(self : DateTime) -> Int64 {
   self.to_unix_seconds() * 1000L + (self.time.nanosecond / 1_000_000).to_int64()
 }
 
 ///|
-/// Convert this `DateTime` to a Unix timestamp in microseconds.
+/// Return whole Unix milliseconds, rounding down, or `None` if the result
+/// exceeds the `Int64` range.
+pub fn DateTime::to_unix_millis_checked(self : DateTime) -> Int64? {
+  self.to_unix_units_checked(ns_per_ms)
+}
+
+///|
+/// Return whole Unix microseconds, rounding down. The result wraps on
+/// `Int64` overflow. Use `to_unix_micros_checked` to detect overflow.
 pub fn DateTime::to_unix_micros(self : DateTime) -> Int64 {
   self.to_unix_seconds() * 1_000_000L +
   (self.time.nanosecond / 1_000).to_int64()
+}
+
+///|
+/// Return whole Unix microseconds, rounding down, or `None` if the result
+/// exceeds the `Int64` range.
+pub fn DateTime::to_unix_micros_checked(self : DateTime) -> Int64? {
+  self.to_unix_units_checked(ns_per_us)
 }
 
 // ─── Duration constructors ────────────────────────────────────────────────────

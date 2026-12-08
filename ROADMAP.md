@@ -82,26 +82,25 @@ and `DateTime`.
 
 ---
 
+## v0.5 through v0.8 — shipped
+
+- **v0.5** added rounding, truncation, comparison helpers, weekday navigation
+  and date and instant intervals.
+- **v0.6** added hashing and JSON for the core types, ISO duration strings,
+  checked nanosecond conversion and checked elapsed-time arithmetic.
+- **v0.7** added `FixedOffsetDateTime` for retaining a display offset,
+  `Period` and `YearMonth` for calendar arithmetic, and ISO week, ordinal
+  date and quarter helpers.
+- **v0.8** added ISO week and ordinal date parsing, checked calendar arithmetic,
+  `Duration::humanize`, and fixed-width and brace-token date/time
+  formatting. See the [changelog](CHANGELOG.md) for patch releases.
+
+---
+
 ## next
 
 **Sub-second `now()` on native**
-Requires a `.c` stub in the build.
-
-**`FixedOffsetDateTime`**
-Retain the display offset instead of normalizing to UTC.
-
-**Calendar-aware `Period` / `YearMonth`**
-Year/month durations distinct from the nanosecond `Duration`.
-
-**Rounding & comparison helpers**
-`truncate_to` / `round_to`, `start_of_day`, `is_before` / `is_after` / `clamp`,
-date intervals.
-
-**ISO week & ordinal dates**
-`iso_week`, `from_ordinal`, week-date / ordinal string formats.
-
-**Hash & JSON**
-`derive(Hash)` for map keys; `ToJson` / `FromJson`.
+The native backend uses POSIX `time(2)`, which has whole-second precision.
 
 ---
 
@@ -111,16 +110,15 @@ date intervals.
 IANA database is ~3 MB and updated several times a year. Separate library.
 
 **Locale-aware formatting**
-`strftime` patterns, localized month/day names. Requires locale data.
-
-**Arbitrary format strings**
-`DateTime::format_with("%Y-%m-%d %H:%M:%S")`.
+Localized month and weekday names and `strftime`-style patterns are deferred.
+`DateTime::format_with` supports brace tokens such as `{YYYY}-{MM}-{DD}`.
 
 **Leap seconds**
 POSIX ignores them. Correct handling needs a periodically-updated table.
 
 **`wasm` target** (non-GC)
-Different memory model from `wasm-gc`. Would need its own `now` implementation.
+The non-GC target shares the WebAssembly clock import. CI currently tests
+native, JavaScript and `wasm-gc`.
 
 **Calendar systems**
 Julian, Hebrew, Islamic, etc.
