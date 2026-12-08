@@ -81,6 +81,17 @@ test "Date::add_days leap day" {
 }
 
 ///|
+test "Date::add_days clamps leap day after wrapping across either year limit" {
+  let last = @tempo.Date::new(@int.MAX_VALUE, 12, 31)
+  let first = @tempo.Date::new(@int.MIN_VALUE, 1, 1)
+  // In the unbounded calendar these reach February 29 in 2147483796 and -2147483796.
+  assert_eq(last.add_days(54_116), @tempo.Date::new(-2_147_483_500, 2, 28))
+  assert_eq(first.add_days(-53_997), @tempo.Date::new(2_147_483_500, 2, 28))
+  assert_eq(last.add_days_checked(54_116), None)
+  assert_eq(first.add_days_checked(-53_997), None)
+}
+
+///|
 test "Date::add_months clamps end of month" {
   assert_eq(
     @tempo.Date::new(2023, 1, 31).add_months(1),
@@ -1406,6 +1417,50 @@ test "from_unix_seconds pre-epoch" {
 }
 
 ///|
+test "from_unix_seconds_checked covers exactly the Date year range" {
+  let first = @tempo.DateTime::new(
+    @tempo.Date::new(@int.MIN_VALUE, 1, 1),
+    @tempo.Time::new(0, 0, 0, 0),
+  )
+  let last = @tempo.DateTime::new(
+    @tempo.Date::new(@int.MAX_VALUE, 12, 31),
+    @tempo.Time::new(23, 59, 59, 0),
+  )
+  let min = -67_768_100_567_971_200L
+  let max = 67_767_976_233_532_799L
+  assert_eq(first.to_unix_seconds(), min)
+  assert_eq(last.to_unix_seconds(), max)
+  assert_eq(@tempo.DateTime::from_unix_seconds_checked(min), Some(first))
+  assert_eq(@tempo.DateTime::from_unix_seconds_checked(max), Some(last))
+  for
+    ts in [
+      min - 1L,
+      max + 1L,
+      -9_223_372_036_854_775_808L,
+      9_223_372_036_854_775_807L,
+    ] {
+    assert_eq(@tempo.DateTime::from_unix_seconds_checked(ts), None)
+  }
+}
+
+///|
+test "from_unix_seconds preserves valid dates when a leap year wraps" {
+  // February 29 in years 1900 + 2^32 and 2000 + 2^32.
+  let common = 135_536_074_597_526_400L
+  let leap = 135_536_077_753_286_400L
+  assert_eq(
+    @tempo.DateTime::from_unix_seconds(common).date,
+    @tempo.Date::new(1900, 2, 28),
+  )
+  assert_eq(
+    @tempo.DateTime::from_unix_seconds(leap).date,
+    @tempo.Date::new(2000, 2, 29),
+  )
+  assert_eq(@tempo.DateTime::from_unix_seconds_checked(common), None)
+  assert_eq(@tempo.DateTime::from_unix_seconds_checked(leap), None)
+}
+
+///|
 test "from_unix_nanos with sub-second" {
   let ns = 1710506096_000_000_001L
   let dt = @tempo.DateTime::from_unix_nanos(ns)
@@ -1548,6 +1603,51 @@ test "to_unix_millis and micros support wide range" {
   assert_eq(dt.to_unix_micros(), us)
   assert_eq(@tempo.DateTime::from_unix_millis(ms), dt)
   assert_eq(@tempo.DateTime::from_unix_micros(us), dt)
+}
+
+///|
+test "checked Unix milliseconds and microseconds floor at both Int64 limits" {
+  let min = -9_223_372_036_854_775_808L
+  let max = 9_223_372_036_854_775_807L
+  for
+    (decode, encode, nanos_per_unit) in [
+      (
+        @tempo.DateTime::from_unix_millis,
+        @tempo.DateTime::to_unix_millis_checked,
+        1_000_000,
+      ),
+      (
+        @tempo.DateTime::from_unix_micros,
+        @tempo.DateTime::to_unix_micros_checked,
+        1_000,
+      ),
+    ] {
+    for ts in [min, min + 1L, -1L, 0L, 1L, max - 1L, max] {
+      assert_eq(encode(decode(ts)), Some(ts))
+    }
+    assert_eq(encode(@tempo.DateTime::from_unix_nanos(-1L)), Some(-1L))
+    let first = decode(min)
+    assert_eq(encode(first.with_nanosecond(first.time.nanosecond - 1)), None)
+    let last = decode(max)
+    let next_tick = last.time.nanosecond + nanos_per_unit
+    assert_eq(encode(last.with_nanosecond(next_tick - 1)), Some(max))
+    assert_eq(encode(last.with_nanosecond(next_tick)), None)
+  }
+}
+
+///|
+test "checked Unix conversions reject overflow at the requested precision" {
+  let midnight = @tempo.Time::new(0, 0, 0, 0)
+  for year in [-300_000, 300_000] {
+    let dt = @tempo.DateTime::new(@tempo.Date::new(year, 1, 1), midnight)
+    assert_eq(dt.to_unix_micros_checked(), None)
+    assert_eq(dt.to_unix_millis_checked(), Some(dt.to_unix_seconds() * 1000L))
+  }
+  for year in [@int.MIN_VALUE, @int.MAX_VALUE] {
+    let dt = @tempo.DateTime::new(@tempo.Date::new(year, 1, 1), midnight)
+    assert_eq(dt.to_unix_millis_checked(), None)
+    assert_eq(dt.to_unix_micros_checked(), None)
+  }
 }
 
 ///|

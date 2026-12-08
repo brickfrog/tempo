@@ -128,6 +128,7 @@ pub fn DateTime::from_unix_micros(Int64) -> Self
 pub fn DateTime::from_unix_millis(Int64) -> Self
 pub fn DateTime::from_unix_nanos(Int64) -> Self
 pub fn DateTime::from_unix_seconds(Int64) -> Self
+pub fn DateTime::from_unix_seconds_checked(Int64) -> Self?
 pub fn DateTime::hash(Self) -> Int32
 pub fn DateTime::hash_combine(Self, Hasher) -> Unit
 pub fn DateTime::is_after(Self, Self) -> Bool
@@ -157,7 +158,9 @@ pub fn DateTime::to_repr(Self) -> @debug.Repr
 pub fn DateTime::to_string(Self) -> String
 pub fn DateTime::to_time(Self) -> Time
 pub fn DateTime::to_unix_micros(Self) -> Int64
+pub fn DateTime::to_unix_micros_checked(Self) -> Int64?
 pub fn DateTime::to_unix_millis(Self) -> Int64
+pub fn DateTime::to_unix_millis_checked(Self) -> Int64?
 pub fn DateTime::to_unix_nanos(Self) -> Int64
 pub fn DateTime::to_unix_nanos_checked(Self) -> Int64?
 pub fn DateTime::to_unix_seconds(Self) -> Int64
@@ -447,7 +450,7 @@ pub fn Weekday::to_string(Self) -> String
 pub impl Show for Weekday
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub(all) struct YearMonth {
+pub struct YearMonth {
   year : Int32
   month : Int32
 }
