@@ -1038,33 +1038,80 @@ fn positive_mod7(n : Int32) -> Int32 {
 }
 
 ///|
+fn Date::weekday_delta(
+  self : Date,
+  wd : Weekday,
+  forward~ : Bool,
+  inclusive~ : Bool,
+) -> Int32 {
+  let delta = wd.to_int() - self.day_of_week()
+  let distance = positive_mod7(if forward { delta } else { -delta })
+  let days = if distance == 0 && !inclusive { 7 } else { distance }
+  if forward {
+    days
+  } else {
+    -days
+  }
+}
+
+///|
 /// Nearest date strictly after this date that falls on `wd`.
+/// At the year limit, wrapping can change the weekday. Use `next_checked`
+/// to detect this case.
 pub fn Date::next(self : Date, wd : Weekday) -> Date {
-  let raw = positive_mod7(wd.to_int() - self.weekday().to_int())
-  let delta = if raw == 0 { 7 } else { raw }
-  self.add_days(delta)
+  self.add_days(self.weekday_delta(wd, forward=true, inclusive=false))
+}
+
+///|
+/// Nearest date strictly after this date that falls on `wd`.
+/// Returns `None` if the result would cross the calendar year limit.
+pub fn Date::next_checked(self : Date, wd : Weekday) -> Date? {
+  self.add_days_checked(self.weekday_delta(wd, forward=true, inclusive=false))
 }
 
 ///|
 /// Nearest date strictly before this date that falls on `wd`.
+/// At the year limit, wrapping can change the weekday. Use `previous_checked`
+/// to detect this case.
 pub fn Date::previous(self : Date, wd : Weekday) -> Date {
-  let raw = positive_mod7(self.weekday().to_int() - wd.to_int())
-  let delta = if raw == 0 { 7 } else { raw }
-  self.add_days(-delta)
+  self.add_days(self.weekday_delta(wd, forward=false, inclusive=false))
+}
+
+///|
+/// Nearest date strictly before this date that falls on `wd`.
+/// Returns `None` if the result would cross the calendar year limit.
+pub fn Date::previous_checked(self : Date, wd : Weekday) -> Date? {
+  self.add_days_checked(self.weekday_delta(wd, forward=false, inclusive=false))
 }
 
 ///|
 /// This date if it falls on `wd`, otherwise the next such date.
+/// At the year limit, wrapping can change the weekday. Use `next_or_same_checked`
+/// to detect this case.
 pub fn Date::next_or_same(self : Date, wd : Weekday) -> Date {
-  let delta = positive_mod7(wd.to_int() - self.weekday().to_int())
-  self.add_days(delta)
+  self.add_days(self.weekday_delta(wd, forward=true, inclusive=true))
+}
+
+///|
+/// This date if it falls on `wd`, otherwise the next such date.
+/// Returns `None` if the result would cross the calendar year limit.
+pub fn Date::next_or_same_checked(self : Date, wd : Weekday) -> Date? {
+  self.add_days_checked(self.weekday_delta(wd, forward=true, inclusive=true))
 }
 
 ///|
 /// This date if it falls on `wd`, otherwise the previous such date.
+/// At the year limit, wrapping can change the weekday. Use `previous_or_same_checked`
+/// to detect this case.
 pub fn Date::previous_or_same(self : Date, wd : Weekday) -> Date {
-  let delta = positive_mod7(self.weekday().to_int() - wd.to_int())
-  self.add_days(-delta)
+  self.add_days(self.weekday_delta(wd, forward=false, inclusive=true))
+}
+
+///|
+/// This date if it falls on `wd`, otherwise the previous such date.
+/// Returns `None` if the result would cross the calendar year limit.
+pub fn Date::previous_or_same_checked(self : Date, wd : Weekday) -> Date? {
+  self.add_days_checked(self.weekday_delta(wd, forward=false, inclusive=true))
 }
 
 ///|
@@ -1166,18 +1213,26 @@ fn Date::proleptic_month(self : Date) -> Int64 {
 }
 
 ///|
-/// Calendar days from `self` to `other` (`other` minus `self`). Negative if `other` is earlier.
+/// Signed calendar days from `self` to `other`. Wraps on `Int32` overflow.
+/// Use `days_until_i64` for the full calendar range.
 pub fn Date::days_until(self : Date, other : Date) -> Int32 {
-  let a = self.epoch_day()
-  let b = other.epoch_day()
-  (b - a).to_int()
+  self.days_until_i64(other).to_int()
+}
+
+///|
+/// Exact calendar days from `self` to `other`, negative if `other` is earlier.
+pub fn Date::days_until_i64(self : Date, other : Date) -> Int64 {
+  other.epoch_day() - self.epoch_day()
 }
 
 ///|
 /// Calendar period from this date until `other`.
 ///
-/// The result round-trips through `Date::add_period`, including month-end
-/// clamping and the day-borrow behavior used by `java.time.LocalDate.until`.
+/// Start with the difference in calendar months. If the day-of-month difference
+/// has the opposite sign, move one month toward zero. Apply those months with
+/// end-of-month clamping, then count days from that anchor to `other`. This
+/// makes the result round-trip through `add_period` in both directions.
+/// Raises `TempoError` if the normalized year count cannot fit in `Int32`.
 pub fn Date::until(self : Date, other : Date) -> Period raise TempoError {
   let mut total_months = other.proleptic_month() - self.proleptic_month()
   let provisional_days = other.day - self.day
@@ -1187,10 +1242,7 @@ pub fn Date::until(self : Date, other : Date) -> Period raise TempoError {
     total_months += 1L
   }
   let anchor = self.add_months64_checked(total_months)
-  let days = int64_to_int_checked(
-    other.epoch_day() - anchor.epoch_day(),
-    "period days",
-  )
+  let days = int64_to_int_checked(anchor.days_until_i64(other), "period days")
   {
     years: int64_to_int_checked(total_months / 12L, "period years"),
     months: int64_to_int_checked(total_months % 12L, "period months"),
@@ -1276,9 +1328,16 @@ pub fn DateInterval::intersection(
 }
 
 ///|
-/// Inclusive day count for this date interval.
+/// Inclusive day count. Wraps above 2,147,483,647 days.
+/// Use `length_in_days_i64` for the full calendar range.
 pub fn DateInterval::length_in_days(self : DateInterval) -> Int32 {
-  self.start.days_until(self.end) + 1
+  self.length_in_days_i64().to_int()
+}
+
+///|
+/// Exact number of days in this interval, including both endpoints.
+pub fn DateInterval::length_in_days_i64(self : DateInterval) -> Int64 {
+  self.start.days_until_i64(self.end) + 1L
 }
 
 ///|
@@ -1613,6 +1672,12 @@ pub fn DateTime::with_nanosecond(
 }
 
 ///|
+/// Current UTC time from the host clock, in whole milliseconds.
+pub fn DateTime::now() -> DateTime {
+  DateTime::from_unix_millis(@env.now().reinterpret_as_int64())
+}
+
+///|
 /// The Unix epoch: 1970-01-01T00:00:00Z.
 pub fn DateTime::epoch() -> DateTime {
   {
@@ -1704,7 +1769,7 @@ pub fn DateTime::round_to(
     Second => ns_per_sec
     Minute => ns_per_min
     Hour => ns_per_hour
-    Day => 86_400L * ns_per_sec
+    Day => ns_per_day
   }
   let rem_ns = match unit {
     Second => t.nanosecond.to_int64()
@@ -1871,10 +1936,21 @@ fn DateTime::to_unix_units_checked(
   let sec = self.to_unix_seconds()
   let scale = ns_per_sec / nanos_per_unit
   let fraction = self.time.nanosecond.to_int64() / nanos_per_unit
-  // Before the epoch, count back from the following second. The whole-second
-  // product then fits even when the final result is exactly Int64's minimum.
-  let (whole, remainder) = if sec < 0L {
+  checked_scaled_seconds(sec, fraction, scale)
+}
+
+///|
+/// Compute sec * scale + fraction with |fraction| < scale. Give the two terms
+/// the same sign so a representable sum never overflows during multiplication.
+fn checked_scaled_seconds(
+  sec : Int64,
+  fraction : Int64,
+  scale : Int64,
+) -> Int64? {
+  let (whole, remainder) = if sec < 0L && fraction > 0L {
     (sec + 1L, fraction - scale)
+  } else if sec > 0L && fraction < 0L {
+    (sec - 1L, fraction + scale)
   } else {
     (sec, fraction)
   }
@@ -1935,6 +2011,9 @@ let ns_per_hour : Int64 = 3_600_000_000_000L
 let ns_per_day : Int64 = 86_400_000_000_000L
 
 ///|
+let ns_per_week : Int64 = 7L * ns_per_day
+
+///|
 let int64_min_value : Int64 = -9_223_372_036_854_775_808L
 
 ///|
@@ -1965,45 +2044,94 @@ pub fn Duration::nanoseconds(ns : Int64) -> Duration {
 }
 
 ///|
-/// Create a Duration representing the given number of days (86 400 seconds each).
+/// Create a duration from whole days of 86,400 seconds each.
+/// Wraps outside ±106,751 days. Use `checked_days` to detect overflow.
 pub fn Duration::days(d : Int64) -> Duration {
-  { nanoseconds: d * 86_400L * ns_per_sec, }
+  { nanoseconds: d * ns_per_day, }
 }
 
 ///|
-/// Create a Duration representing the given number of weeks (7 × 86 400 seconds).
+/// Create a duration from whole days, returning `None` on nanosecond overflow.
+pub fn Duration::checked_days(d : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_day).checked_multiply(d)
+}
+
+///|
+/// Create a duration from whole weeks of seven days each.
+/// Wraps outside ±15,250 weeks. Use `checked_weeks` to detect overflow.
 pub fn Duration::weeks(w : Int64) -> Duration {
-  { nanoseconds: w * 7L * 86_400L * ns_per_sec, }
+  { nanoseconds: w * ns_per_week, }
 }
 
 ///|
-/// Create a Duration representing the given number of microseconds.
+/// Create a duration from whole weeks, returning `None` on nanosecond overflow.
+pub fn Duration::checked_weeks(w : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_week).checked_multiply(w)
+}
+
+///|
+/// Create a duration from whole microseconds.
+/// Wraps outside ±9,223,372,036,854,775 microseconds. Use `checked_microseconds` to detect overflow.
 pub fn Duration::microseconds(us : Int64) -> Duration {
   { nanoseconds: us * ns_per_us, }
 }
 
 ///|
-/// Create a Duration representing the given number of milliseconds.
+/// Create a duration from whole microseconds, returning `None` on nanosecond overflow.
+pub fn Duration::checked_microseconds(us : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_us).checked_multiply(us)
+}
+
+///|
+/// Create a duration from whole milliseconds.
+/// Wraps outside ±9,223,372,036,854 milliseconds. Use `checked_milliseconds` to detect overflow.
 pub fn Duration::milliseconds(ms : Int64) -> Duration {
   { nanoseconds: ms * ns_per_ms, }
 }
 
 ///|
-/// Create a Duration representing the given number of seconds.
+/// Create a duration from whole milliseconds, returning `None` on nanosecond overflow.
+pub fn Duration::checked_milliseconds(ms : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_ms).checked_multiply(ms)
+}
+
+///|
+/// Create a duration from whole seconds.
+/// Wraps outside ±9,223,372,036 seconds. Use `checked_seconds` to detect overflow.
 pub fn Duration::seconds(s : Int64) -> Duration {
   { nanoseconds: s * ns_per_sec, }
 }
 
 ///|
-/// Create a Duration representing the given number of minutes.
+/// Create a duration from whole seconds, returning `None` on nanosecond overflow.
+pub fn Duration::checked_seconds(s : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_sec).checked_multiply(s)
+}
+
+///|
+/// Create a duration from whole minutes.
+/// Wraps outside ±153,722,867 minutes. Use `checked_minutes` to detect overflow.
 pub fn Duration::minutes(m : Int64) -> Duration {
   { nanoseconds: m * ns_per_min, }
 }
 
 ///|
-/// Create a Duration representing the given number of hours.
+/// Create a duration from whole minutes, returning `None` on nanosecond overflow.
+pub fn Duration::checked_minutes(m : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_min).checked_multiply(m)
+}
+
+///|
+/// Create a duration from whole hours.
+/// Wraps outside ±2,562,047 hours. Use `checked_hours` to detect overflow.
 pub fn Duration::hours(h : Int64) -> Duration {
   { nanoseconds: h * ns_per_hour, }
+}
+
+///|
+/// Create a duration from whole hours, returning `None` on nanosecond overflow.
+pub fn Duration::checked_hours(h : Int64) -> Duration? {
+  Duration::nanoseconds(ns_per_hour).checked_multiply(h)
 }
 
 // ─── Duration accessors ───────────────────────────────────────────────────────
@@ -2074,12 +2202,13 @@ pub fn Duration::as_hours_f64(self : Duration) -> Double {
 ///|
 /// Total whole days in this duration (truncated toward zero).
 pub fn Duration::as_days(self : Duration) -> Int64 {
-  self.nanoseconds / (86_400L * ns_per_sec)
+  self.nanoseconds / ns_per_day
 }
 
 ///|
+/// Total whole weeks in this duration (truncated toward zero).
 pub fn Duration::as_weeks(self : Duration) -> Int64 {
-  self.nanoseconds / (7L * 86_400L * ns_per_sec)
+  self.nanoseconds / ns_per_week
 }
 
 ///|
@@ -2365,19 +2494,36 @@ pub fn Interval::intersection(self : Interval, other : Interval) -> Interval? {
 }
 
 ///|
-/// Duration of this half-open DateTime interval (`end - start`).
+/// Duration of this half-open interval. Spans above 9,223,372,036.854775807
+/// seconds wrap and can become negative. Use `to_duration_checked` to detect overflow.
 pub fn Interval::to_duration(self : Interval) -> Duration {
   self.end.diff(self.start)
 }
 
 ///|
+/// Exact elapsed time, returning `None` if the span exceeds the `Int64`
+/// nanosecond range. Only the span needs to fit, even for distant dates.
+pub fn Interval::to_duration_checked(self : Interval) -> Duration? {
+  // The full calendar spans less than 2^57 seconds.
+  let seconds = self.end.to_unix_seconds() - self.start.to_unix_seconds()
+  let fraction = self.end.time.nanosecond - self.start.time.nanosecond
+  checked_scaled_seconds(seconds, fraction.to_int64(), ns_per_sec).map(
+    Duration::nanoseconds,
+  )
+}
+
+///|
 /// Wall-clock duration elapsed since `earlier` (`self - earlier`).
+/// Wraps on nanosecond overflow. Use `self.checked_diff(earlier)` to check
+/// both Unix timestamps and their difference.
 pub fn DateTime::since(self : DateTime, earlier : DateTime) -> Duration {
   self.diff(earlier)
 }
 
 ///|
 /// Wall-clock duration until `later` (`later - self`).
+/// Wraps on nanosecond overflow. Use `later.checked_diff(self)` to check
+/// both Unix timestamps and their difference.
 pub fn DateTime::until(self : DateTime, later : DateTime) -> Duration {
   later.diff(self)
 }
@@ -3036,8 +3182,9 @@ fn reject_period_order() -> Unit raise TempoError {
 ///|
 /// Parse an ISO 8601 date-period string in the `PnYnMnD` subset.
 ///
-/// Week notation (`PnW`) is accepted and stored as days. Time components and
-/// any `T` separator are rejected.
+/// Each component may have its own sign. Components must appear once at most,
+/// in year, month, day order. A standalone week count (`PnW`) is stored as
+/// days. Time components and any `T` separator are rejected.
 pub fn Period::parse(s : String) -> Period raise TempoError {
   let v = match s.exact_view() {
     ['P', .. rest] => rest
@@ -3163,6 +3310,9 @@ fn duration_reject_time_order() -> Unit raise TempoError {
 /// Parse an ISO 8601 duration string in the fixed-nanosecond subset:
 /// `PnDTnHnMnS`, with optional fractional seconds and leading sign.
 ///
+/// Only the first nine fractional digits are kept. Extra digits are discarded
+/// toward zero before checking the total against the `Int64` nanosecond range.
+/// A nonzero magnitude below one nanosecond therefore parses as zero.
 /// Calendar units (`Y` years or date-part `M` months) raise `TempoError`; use a
 /// calendar-period representation for those units.
 pub fn Duration::parse_iso(s : String) -> Duration raise TempoError {

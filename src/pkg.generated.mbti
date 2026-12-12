@@ -39,6 +39,7 @@ pub fn Date::day_of_week(Self) -> Int32
 pub fn Date::day_of_year(Self) -> Int32
 pub fn Date::days_in_year(Self) -> Int32
 pub fn Date::days_until(Self, Self) -> Int32
+pub fn Date::days_until_i64(Self, Self) -> Int64
 pub fn Date::end_of_month(Self) -> Self
 pub fn Date::end_of_quarter(Self) -> Self
 pub fn Date::end_of_year(Self) -> Self
@@ -61,7 +62,9 @@ pub fn Date::min(Self, Self) -> Self
 pub fn Date::month_enum(Self) -> Month
 pub fn Date::new(Int32, Int32, Int32) -> Self raise TempoError
 pub fn Date::next(Self, Weekday) -> Self
+pub fn Date::next_checked(Self, Weekday) -> Self?
 pub fn Date::next_or_same(Self, Weekday) -> Self
+pub fn Date::next_or_same_checked(Self, Weekday) -> Self?
 pub fn Date::not_equal(Self, Self) -> Bool
 pub fn Date::nth_weekday_of_month(Int32, Int32, Weekday, Int32) -> Self raise TempoError
 pub fn Date::op_ge(Self, Self) -> Bool
@@ -73,7 +76,9 @@ pub fn Date::parse(String) -> Self raise TempoError
 pub fn Date::parse_iso_week(String) -> Self raise TempoError
 pub fn Date::parse_ordinal(String) -> Self raise TempoError
 pub fn Date::previous(Self, Weekday) -> Self
+pub fn Date::previous_checked(Self, Weekday) -> Self?
 pub fn Date::previous_or_same(Self, Weekday) -> Self
+pub fn Date::previous_or_same_checked(Self, Weekday) -> Self?
 pub fn Date::quarter(Self) -> Int32
 pub fn Date::start_of_month(Self) -> Self
 pub fn Date::start_of_quarter(Self) -> Self
@@ -99,6 +104,7 @@ pub fn DateInterval::contains(Self, Date) -> Bool
 pub fn DateInterval::equal(Self, Self) -> Bool
 pub fn DateInterval::intersection(Self, Self) -> Self?
 pub fn DateInterval::length_in_days(Self) -> Int32
+pub fn DateInterval::length_in_days_i64(Self) -> Int64
 pub fn DateInterval::not_equal(Self, Self) -> Bool
 pub fn DateInterval::overlaps(Self, Self) -> Bool
 pub fn DateInterval::to_repr(Self) -> @debug.Repr
@@ -197,8 +203,15 @@ pub fn Duration::as_seconds(Self) -> Int64
 pub fn Duration::as_seconds_f64(Self) -> Double
 pub fn Duration::as_weeks(Self) -> Int64
 pub fn Duration::checked_add(Self, Self) -> Self?
+pub fn Duration::checked_days(Int64) -> Self?
+pub fn Duration::checked_hours(Int64) -> Self?
+pub fn Duration::checked_microseconds(Int64) -> Self?
+pub fn Duration::checked_milliseconds(Int64) -> Self?
+pub fn Duration::checked_minutes(Int64) -> Self?
 pub fn Duration::checked_multiply(Self, Int64) -> Self?
+pub fn Duration::checked_seconds(Int64) -> Self?
 pub fn Duration::checked_sub(Self, Self) -> Self?
+pub fn Duration::checked_weeks(Int64) -> Self?
 pub fn Duration::compare(Self, Self) -> Int32
 pub fn Duration::days(Int64) -> Self
 pub fn Duration::divide(Self, Int64) -> Self raise TempoError
@@ -273,6 +286,7 @@ pub fn Interval::intersection(Self, Self) -> Self?
 pub fn Interval::not_equal(Self, Self) -> Bool
 pub fn Interval::overlaps(Self, Self) -> Bool
 pub fn Interval::to_duration(Self) -> Duration
+pub fn Interval::to_duration_checked(Self) -> Duration?
 pub fn Interval::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)

@@ -97,10 +97,11 @@ and `DateTime`.
 
 ---
 
-## next
+## v0.10 — shipped
 
 **Sub-second `now()` on native**
-The native backend uses POSIX `time(2)`, which has whole-second precision.
+All targets now use MoonBit's standard millisecond clock.
+See the [changelog](CHANGELOG.md) for the new checked arithmetic APIs.
 
 ---
 

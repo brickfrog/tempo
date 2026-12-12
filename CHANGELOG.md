@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
+### Added
+
+- Checked `Duration` constructors for microseconds through weeks return
+  `None` when the count would overflow signed nanoseconds.
+- `Interval::to_duration_checked` checks the span even when its endpoints
+  fall outside the Unix nanosecond range.
+- `Date::days_until_i64` and `DateInterval::length_in_days_i64` preserve
+  exact day counts across the full calendar.
+- `Date::next_checked`, `previous_checked`, `next_or_same_checked` and
+  `previous_or_same_checked` detect weekday navigation past either year limit.
+
+### Fixed
+
+- `DateTime::now` uses MoonBit's millisecond clock on all targets, removing
+  the incompatible native `time` declaration and improving native precision.
+- Documented overflow limits, fractional duration truncation and the
+  end-of-month anchor used by `Date::until`.
+
 ## [0.9.0] - 2026-12-07
 
 ### Added
