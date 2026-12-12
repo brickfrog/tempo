@@ -80,6 +80,7 @@ test {
 Accepts RFC 3339 / ISO 8601. UTC markers (`Z`, `+00:00`, `-00:00`) and fixed
 numeric offsets are accepted. Parsed values are stored as UTC `DateTime`s; the
 original offset is not retained. Out-of-range offsets raise `TempoError`.
+Fractional seconds beyond nine digits are truncated to nanosecond precision.
 
 ```mbt check
 ///|
@@ -139,9 +140,29 @@ test {
 
 ## Duration constructors
 
+`Duration` stores an `Int64` count of nanoseconds. The scaled constructors
+wrap on overflow, which can reverse the sign before any arithmetic takes place.
+Use the checked constructors for counts that might exceed these limits.
+They return `None` on overflow. Every `Int64` fits `Duration::nanoseconds`.
+
+| Constructor | Largest absolute whole count | Checked constructor |
+|---|---:|---|
+| `weeks` | 15,250 | `checked_weeks` |
+| `days` | 106,751 | `checked_days` |
+| `hours` | 2,562,047 | `checked_hours` |
+| `minutes` | 153,722,867 | `checked_minutes` |
+| `seconds` | 9,223,372,036 | `checked_seconds` |
+| `milliseconds` | 9,223,372,036,854 | `checked_milliseconds` |
+| `microseconds` | 9,223,372,036,854,775 | `checked_microseconds` |
+
 ```mbt check
 ///|
 test {
+  assert_eq(@tempo.Duration::checked_days(106_752L), None)
+  assert_eq(
+    @tempo.Duration::checked_days(-1L),
+    Some(@tempo.Duration::hours(-24L)),
+  )
   inspect(@tempo.Duration::weeks(1L).as_days(), content="7")
   inspect(@tempo.Duration::days(1L).as_hours(), content="24")
   inspect(@tempo.Duration::hours(1L).as_minutes(), content="60")
@@ -154,7 +175,7 @@ test {
 
 ## Duration accessors
 
-All accessors truncate toward zero (e.g. 90 minutes → 1 hour).
+Whole-unit accessors truncate toward zero (e.g. 90 minutes → 1 hour).
 
 ```mbt check
 ///|
@@ -211,6 +232,9 @@ when needed. `Date` and `DateTime` both provide `start_of_month`,
 `end_of_month`, `start_of_year`, and `end_of_year`; the `DateTime` variants
 adjust the date and preserve the time of day.
 
+`Date::days_until_i64` gives the exact signed day difference across the full
+calendar. The shorter `days_until` wraps if the count exceeds the `Int32` range.
+
 ```mbt check
 ///|
 test {
@@ -229,6 +253,7 @@ test {
   // Days between two dates
   let other = @tempo.Date::new(2024, 3, 1)
   assert_eq(d.days_until(other), -14)
+  assert_eq(d.days_until_i64(other), -14L)
 }
 ```
 
@@ -328,7 +353,8 @@ test {
 
 Named helpers over the derived ordering: `is_before`/`is_after`, `min`/`max`,
 and `clamp` for `Date`/`Time`/`DateTime`, plus wall-clock `DateTime::since`/
-`until` (over `diff`).
+`until` (over `diff`). Both elapsed-time helpers wrap on nanosecond overflow.
+`later.checked_diff(earlier)` checks both Unix timestamps and their difference.
 
 ```mbt check
 ///|
@@ -346,9 +372,17 @@ test {
 
 ## Intervals
 
-`DateInterval` is an inclusive `[start, end]` range of dates; `Interval` is a
-half-open `[start, end)` range of datetimes. Both provide `contains`,
-`overlaps`, and `intersection`.
+`DateInterval` is an inclusive `[start, end]` range of dates. `Interval` is a
+half-open `[start, end)` range of datetimes. Both assume `start <= end` and
+provide `contains`, `overlaps`, and `intersection`.
+
+`DateInterval::length_in_days_i64` includes both endpoints and fits the entire
+calendar. `length_in_days` wraps above 2,147,483,647 days.
+
+`Interval::to_duration_checked` returns `None` for spans longer than
+9,223,372,036.854775807 seconds (about 292 years). Only the span needs to fit,
+so it works for short intervals in distant years. `to_duration` wraps on
+overflow and can return a negative duration.
 
 ```mbt check
 ///|
@@ -359,6 +393,12 @@ test {
   }
   assert_eq(span.contains(@tempo.Date::new(2024, 1, 5)), true)
   inspect(span.length_in_days(), content="10")
+  assert_eq(span.length_in_days_i64(), 10L)
+  let centuries = @tempo.Interval::{
+    start: @tempo.DateTime::parse("1800-01-01T00:00:00Z"),
+    end: @tempo.DateTime::parse("2100-01-01T00:00:00Z"),
+  }
+  assert_eq(centuries.to_duration_checked(), None)
 }
 ```
 
@@ -367,12 +407,19 @@ test {
 `Date::next`/`previous` find the nearest date on a weekday (strictly
 after/before); `next_or_same`/`previous_or_same` include the date itself; and
 `nth_weekday_of_month` finds the nth occurrence (a negative `n` counts from the
-end).
+end). At the absolute year limits, wrapping can change the resulting weekday.
+`next_checked`, `previous_checked`, `next_or_same_checked`, and
+`previous_or_same_checked` return `None` when the requested date is outside
+the calendar.
 
 ```mbt check
 ///|
 test {
   let fri = @tempo.Date::new(2024, 3, 15) // a Friday
+  assert_eq(
+    fri.next_checked(@tempo.Monday),
+    Some(@tempo.Date::new(2024, 3, 18)),
+  )
   inspect(fri.next(@tempo.Monday).format(), content="2024-03-18")
   inspect(fri.previous(@tempo.Monday).format(), content="2024-03-11")
 
@@ -400,7 +447,10 @@ test {
 
 `Duration::format_iso`/`parse_iso` round-trip the `PnDTnHnMnS` subset (days,
 hours, minutes, seconds with fractions). Years and months are rejected as
-calendar units.
+calendar units. A leading `+` or `-` applies to the entire duration.
+The parser keeps the first nine fractional digits and discards the rest
+toward zero before checking for nanosecond overflow. A nonzero magnitude
+below one nanosecond becomes zero.
 
 ```mbt check
 ///|
@@ -408,6 +458,7 @@ test {
   let d = @tempo.Duration::hours(2L) + @tempo.Duration::minutes(30L)
   inspect(d.format_iso(), content="PT2H30M")
   assert_eq(@tempo.Duration::parse_iso("PT2H30M"), d)
+  assert_true(@tempo.Duration::parse_iso("-PT0.0000000009S").is_zero())
 }
 ```
 
@@ -443,10 +494,10 @@ test {
   assert_eq(far.to_unix_nanos_checked(), None)
   assert_eq(far.to_unix_micros_checked(), Some(32_503_680_000_000_000L))
 
-  match @tempo.DateTime::epoch().checked_add(@tempo.Duration::hours(1L)) {
-    Some(dt) => inspect(dt.format(), content="1970-01-01T01:00:00Z")
-    None => ()
-  }
+  assert_eq(
+    @tempo.DateTime::epoch().checked_add(@tempo.Duration::hours(1L)),
+    Some(@tempo.DateTime::parse("1970-01-01T01:00:00Z")),
+  )
 }
 ```
 
@@ -467,12 +518,13 @@ test {
 
 ## Current time
 
+`DateTime::now()` reads the host clock in whole milliseconds on all targets.
+
 ```mbt check
 ///|
 test {
-  // Millisecond precision on js/wasm-gc, whole seconds on native.
   let now = @tempo.DateTime::now()
-  assert_eq(now > @tempo.DateTime::epoch(), true)
+  assert_eq(now.time.nanosecond % 1_000_000, 0)
 }
 ```
 
@@ -515,8 +567,13 @@ counterpart to the elapsed-time `Duration`. It stores its fields exactly and is
 never auto-normalized (15 months stays 15 months), because applying a period is
 anchor-dependent: adding one month clamps to the end of a short month, while
 adding 30 days does not. `normalized` rolls months into years only.
-`Date::until` returns the period between two dates and round-trips with
-`add_period`. Operations that would overflow the `Int` fields raise.
+
+`Date::until` starts with the difference in calendar months. If the day-of-month
+difference has the opposite sign, the month count moves one step toward zero.
+It applies those months with end-of-month clamping and counts the remaining days
+from that date. For example, March 30 to February 28 in 2023 gives exactly
+minus one month. This preserves the round trip with `add_period` in both
+directions. Operations that would overflow the `Int` fields raise.
 
 ```mbt check
 ///|

@@ -399,6 +399,22 @@ test "Period format parse round-trips date components" {
 }
 
 ///|
+test "Period::parse rejects invalid grammar and component overflow" {
+  for
+    input in [
+      "", "1Y", "P", "P+", "P1", "P1X", "PZ", "P1Y2Y", "P1M2M", "P1D2D", "P1D2M",
+      "P1M2Y", "P1W2D", "P1D2W", "P1WT", "P1Y2W", "P2147483648Y", "P-2147483649D",
+      "P306783379W",
+    ] {
+    assert_raises(() => @tempo.Period::parse(input))
+  }
+  assert_eq(
+    @tempo.Period::parse("P+2147483647Y-2147483648D"),
+    @tempo.Period::of(@int.MAX_VALUE, 0, @int.MIN_VALUE),
+  )
+}
+
+///|
 test "Period is a hash collection key" {
   let values : Map[@tempo.Period, String] = Map([])
   values.set(@tempo.Period::of(0, 15, 0), "fifteen months")
@@ -546,6 +562,26 @@ test "DateTime truncate_to day is calendar anchored for far future dates" {
   let dt = @tempo.DateTime::parse("3000-01-01T14:31:43.125Z")
   assert_eq(dt.truncate_to(@tempo.Day).format(), "3000-01-01T00:00:00Z")
   assert_eq(dt.truncate_to(@tempo.Hour).format(), "3000-01-01T14:00:00Z")
+}
+
+///|
+test "DateTime::round_to second distinguishes exact boundaries and ties" {
+  let base = @tempo.DateTime::parse("1969-12-31T23:59:59Z")
+  let next = @tempo.DateTime::epoch()
+  assert_eq(base.round_to(@tempo.Second, @tempo.Ceil), base)
+  assert_eq(base.with_nanosecond(1).round_to(@tempo.Second, @tempo.Ceil), next)
+  assert_eq(
+    base.with_nanosecond(499_999_999).round_to(@tempo.Second, @tempo.HalfExpand),
+    base,
+  )
+  assert_eq(
+    base.with_nanosecond(500_000_000).round_to(@tempo.Second, @tempo.HalfExpand),
+    next,
+  )
+  assert_eq(
+    base.with_nanosecond(999_999_999).round_to(@tempo.Second, @tempo.Floor),
+    base,
+  )
 }
 
 ///|
@@ -1108,6 +1144,34 @@ test "Date weekday navigation crosses year boundary" {
 }
 
 ///|
+test "checked weekday navigation respects both absolute year limits" {
+  let first = @tempo.Date::new(@int.MIN_VALUE, 1, 1)
+  let last = @tempo.Date::new(@int.MAX_VALUE, 12, 31)
+  assert_eq(first.weekday(), @tempo.Tuesday)
+  assert_eq(last.weekday(), @tempo.Tuesday)
+  assert_eq(first.previous_checked(@tempo.Monday), None)
+  assert_eq(first.previous_or_same_checked(@tempo.Monday), None)
+  assert_eq(first.previous_checked(@tempo.Tuesday), None)
+  assert_eq(first.previous_or_same_checked(@tempo.Tuesday), Some(first))
+  assert_eq(last.next_checked(@tempo.Wednesday), None)
+  assert_eq(last.next_or_same_checked(@tempo.Wednesday), None)
+  assert_eq(last.next_checked(@tempo.Tuesday), None)
+  assert_eq(last.next_or_same_checked(@tempo.Tuesday), Some(last))
+  let week_later = @tempo.Date::new(@int.MIN_VALUE, 1, 8)
+  let week_earlier = @tempo.Date::new(@int.MAX_VALUE, 12, 24)
+  assert_eq(week_later.previous_checked(@tempo.Tuesday), Some(first))
+  assert_eq(week_earlier.next_checked(@tempo.Tuesday), Some(last))
+  assert_eq(
+    first.next_or_same_checked(@tempo.Wednesday),
+    Some(@tempo.Date::new(@int.MIN_VALUE, 1, 2)),
+  )
+  assert_eq(
+    last.previous_or_same_checked(@tempo.Monday),
+    Some(@tempo.Date::new(@int.MAX_VALUE, 12, 30)),
+  )
+}
+
+///|
 test "Date::nth_weekday_of_month finds weekdays from either end" {
   assert_eq(
     @tempo.Date::nth_weekday_of_month(2024, 3, @tempo.Tuesday, 3),
@@ -1187,6 +1251,23 @@ test "Date::days_until" {
   assert_eq(a.days_until(b), 14)
   assert_eq(b.days_until(a), -14)
   assert_eq(a.days_until(a), 0)
+}
+
+///|
+test "wide day counts remain exact across Int32 and calendar limits" {
+  let epoch = @tempo.Date::new(1970, 1, 1)
+  let end = @tempo.Date::new(5_881_580, 7, 11)
+  let later = @tempo.Date::new(5_881_580, 7, 12)
+  assert_eq(epoch.days_until(end), @int.MAX_VALUE)
+  assert_eq(date_interval(epoch, end).length_in_days_i64(), 2_147_483_648L)
+  assert_eq(epoch.days_until_i64(later), 2_147_483_648L)
+  assert_eq(later.days_until_i64(epoch), -2_147_483_648L)
+  let first = @tempo.Date::new(@int.MIN_VALUE, 1, 1)
+  let last = @tempo.Date::new(@int.MAX_VALUE, 12, 31)
+  assert_eq(first.days_until_i64(last), 1_568_704_592_609L)
+  assert_eq(last.days_until_i64(first), -1_568_704_592_609L)
+  assert_eq(date_interval(first, last).length_in_days_i64(), 1_568_704_592_610L)
+  assert_eq(date_interval(last, last).length_in_days_i64(), 1L)
 }
 
 ///|
@@ -2113,6 +2194,8 @@ test "DateTime::parse roundtrip" {
 
 ///|
 test "Duration::format_iso canonical components" {
+  assert_eq(@tempo.Duration::seconds(7L).format_iso(), "PT7S")
+  assert_eq(@tempo.Duration::seconds(-90_061L).format_iso(), "-P1DT1H1M1S")
   assert_eq(
     (@tempo.Duration::hours(2L) + @tempo.Duration::minutes(30L)).format_iso(),
     "PT2H30M",
@@ -2193,6 +2276,43 @@ test "Duration::parse_iso rejects calendar units but accepts minutes" {
 }
 
 ///|
+test "Duration::parse_iso rejects malformed and out-of-order components" {
+  for
+    input in [
+      "", "1D", "P", "PT", "P1DT", "PTT1H", "P1D1D", "PT1D", "P1H", "P1S", "P1.5S",
+      "PT1H2H", "PT1M2M", "PT1S2S", "PT1S2.5S", "PT1M2H", "PT1S2M", "PT1.5H", "PT1.S",
+      "PT.5S", "PT1.2", "PT1", "PT1X", "PTY", "PT-1S", "PT9223372036854775808S",
+    ] {
+    assert_raises(() => @tempo.Duration::parse_iso(input))
+  }
+}
+
+///|
+test "Duration::parse_iso truncates toward zero before checking nanosecond bounds" {
+  for input in ["PT0.0000000009S", "-PT0.0000000009S"] {
+    assert_eq(@tempo.Duration::parse_iso(input).as_nanoseconds(), 0L)
+  }
+  assert_eq(
+    @tempo.Duration::parse_iso("-PT1.23456789999S").as_nanoseconds(),
+    -1_234_567_899L,
+  )
+  let max = @tempo.Duration::nanoseconds(9_223_372_036_854_775_807L)
+  let min = @tempo.Duration::nanoseconds(-9_223_372_036_854_775_808L)
+  assert_eq(@tempo.Duration::parse_iso("PT9223372036.854775807S"), max)
+  assert_eq(@tempo.Duration::parse_iso("+PT9223372036.8547758079S"), max)
+  assert_eq(@tempo.Duration::parse_iso("-PT9223372036.854775808S"), min)
+  assert_eq(@tempo.Duration::parse_iso("-PT9223372036.8547758089S"), min)
+  assert_eq(@tempo.Duration::parse_iso(max.format_iso()), max)
+  assert_eq(@tempo.Duration::parse_iso(min.format_iso()), min)
+  for
+    input in [
+      "PT9223372036.854775808S", "-PT9223372036.854775809S", "P106751DT24H", "-P106751DT24H",
+    ] {
+    assert_raises(() => @tempo.Duration::parse_iso(input))
+  }
+}
+
+///|
 test "Duration::parse_iso raises on component overflow" {
   assert_raises(() => @tempo.Duration::parse_iso("PT9223372036854775807H"))
 }
@@ -2255,6 +2375,33 @@ test "JSON deserialization rejects non-strings and invalid strings" {
 }
 
 ///|
+test "checked duration constructors accept exactly the whole units that fit" {
+  for
+    (make, scale, limit) in [
+      (@tempo.Duration::checked_microseconds, 1_000L, 9_223_372_036_854_775L),
+      (@tempo.Duration::checked_milliseconds, 1_000_000L, 9_223_372_036_854L),
+      (@tempo.Duration::checked_seconds, 1_000_000_000L, 9_223_372_036L),
+      (@tempo.Duration::checked_minutes, 60_000_000_000L, 153_722_867L),
+      (@tempo.Duration::checked_hours, 3_600_000_000_000L, 2_562_047L),
+      (@tempo.Duration::checked_days, 86_400_000_000_000L, 106_751L),
+      (@tempo.Duration::checked_weeks, 604_800_000_000_000L, 15_250L),
+    ] {
+    for count in [-limit, -1L, 0L, 1L, limit] {
+      assert_eq(make(count), Some(@tempo.Duration::nanoseconds(count * scale)))
+    }
+    for
+      count in [
+        -9_223_372_036_854_775_808L,
+        -limit - 1L,
+        limit + 1L,
+        9_223_372_036_854_775_807L,
+      ] {
+      assert_eq(make(count), None)
+    }
+  }
+}
+
+///|
 test "Duration::days" {
   let d = @tempo.Duration::days(1L)
   assert_eq(d.as_seconds(), 86_400L)
@@ -2285,8 +2432,13 @@ test "Duration::days arithmetic" {
 }
 
 ///|
-test "DateTime::now is after epoch" {
-  assert_eq(@tempo.DateTime::now() > @tempo.DateTime::epoch(), true)
+test "DateTime::now agrees with the host clock in milliseconds" {
+  let before = @env.now().reinterpret_as_int64()
+  let now = @tempo.DateTime::now()
+  let after = @env.now().reinterpret_as_int64()
+  let ms = now.to_unix_millis()
+  assert_true(before <= ms && ms <= after)
+  assert_eq(now.time.nanosecond % 1_000_000, 0)
 }
 
 ///|
@@ -2535,6 +2687,16 @@ test "DateTime::checked_diff" {
   let far_future = @tempo.DateTime::parse("3000-01-01T00:00:00Z")
   assert_true(far_future.checked_diff(epoch) is None)
   assert_true(epoch.checked_diff(far_future) is None)
+}
+
+///|
+test "DateTime::checked_diff detects overflow between representable instants" {
+  let min = @tempo.DateTime::from_unix_nanos(-9_223_372_036_854_775_808L)
+  let max = @tempo.DateTime::from_unix_nanos(9_223_372_036_854_775_807L)
+  assert_eq(max.checked_diff(min), None)
+  assert_eq(min.checked_diff(max), None)
+  assert_eq(max.checked_diff(@tempo.DateTime::from_unix_nanos(-1L)), None)
+  assert_eq(min.checked_diff(@tempo.DateTime::from_unix_nanos(1L)), None)
 }
 
 ///|
@@ -2983,11 +3145,12 @@ test "DateTime::parse lowercase z" {
 
 ///|
 test "Date::day_of_week BCE" {
-  // -0001-12-31 — verify the algorithm handles negative years correctly
-  let d = @tempo.Date::new(-1, 12, 31)
-  let dow = d.day_of_week()
-  // Day of week should be 1..7
-  assert_true(dow >= 1 && dow <= 7)
+  // Independent equivalents in years 799, 700 and 400 (two Gregorian cycles later).
+  assert_eq(@tempo.Date::new(-1, 12, 31).day_of_week(), 5)
+  assert_eq(@tempo.Date::new(-100, 2, 28).day_of_week(), 3)
+  assert_eq(@tempo.Date::new(-100, 3, 1).day_of_week(), 4)
+  assert_eq(@tempo.Date::new(-400, 2, 29).day_of_week(), 2)
+  assert_eq(@tempo.Date::new(-400, 3, 1).day_of_week(), 3)
 }
 
 ///|
@@ -3245,6 +3408,47 @@ test "Interval::to_duration returns end minus start" {
   let start = @tempo.DateTime::parse("2024-01-01T00:00:00Z")
   let range = interval(start, start.add(@tempo.Duration::hours(2L)))
   assert_eq(range.to_duration(), @tempo.Duration::hours(2L))
+}
+
+///|
+test "Interval::to_duration_checked checks elapsed nanoseconds independently of epoch" {
+  let start = @tempo.DateTime::parse("1800-01-01T00:00:00Z")
+  let end = @tempo.DateTime::parse("2100-01-01T00:00:00Z")
+  assert_eq(interval(start, end).to_duration_checked(), None)
+  let epoch = @tempo.DateTime::epoch()
+  let max = @tempo.DateTime::parse("2262-04-11T23:47:16.854775807Z")
+  assert_eq(
+    interval(epoch, max).to_duration_checked(),
+    Some(@tempo.Duration::nanoseconds(9_223_372_036_854_775_807L)),
+  )
+  assert_eq(
+    interval(epoch, max.with_nanosecond(854_775_808)).to_duration_checked(),
+    None,
+  )
+  let far = @tempo.DateTime::parse("3000-01-01T00:00:00Z")
+  assert_eq(
+    interval(far, far).to_duration_checked(),
+    Some(@tempo.Duration::nanoseconds(0L)),
+  )
+  let earlier = @tempo.DateTime::parse("2999-12-31T23:59:59.999999999Z")
+  assert_eq(
+    interval(earlier, far).to_duration_checked(),
+    Some(@tempo.Duration::nanoseconds(1L)),
+  )
+  // The whole seconds alone overflow. Borrowing from the start fraction saves one second.
+  let a = @tempo.DateTime::parse("1970-01-01T00:00:00.999999999Z")
+  let b = @tempo.DateTime::parse("2262-04-11T23:47:17.854775806Z")
+  assert_eq(
+    interval(a, b).to_duration_checked(),
+    Some(@tempo.Duration::nanoseconds(9_223_372_036_854_775_807L)),
+  )
+  assert_eq(
+    interval(a, b.with_nanosecond(854_775_807)).to_duration_checked(),
+    None,
+  )
+  let first = far.with_year(@int.MIN_VALUE)
+  let last = far.with_year(@int.MAX_VALUE)
+  assert_eq(interval(first, last).to_duration_checked(), None)
 }
 
 ///|
