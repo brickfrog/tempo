@@ -402,6 +402,65 @@ test {
 }
 ```
 
+### Interval sets
+
+Use `IntervalSet` to work with several half-open intervals at once. For example,
+two calls that each take 50 ms and run together for 20 ms cover 80 ms in total.
+Use `gaps` to find the parts of a request that neither call covers.
+
+```mbt check
+///|
+test {
+  let at = @tempo.DateTime::from_unix_millis
+  let request = @tempo.Interval::{ start: at(0L), end: at(100L), }
+  let calls = @tempo.IntervalSet::from_array([
+    { start: at(30L), end: at(80L), },
+    { start: at(0L), end: at(50L), },
+  ])
+  assert_eq(
+    calls.total_duration_checked(),
+    Some(@tempo.Duration::milliseconds(80L)),
+  )
+  assert_eq(calls.gaps(request).to_array(), [
+    @tempo.Interval::{ start: at(80L), end: at(100L), },
+  ])
+  assert_false(calls.contains(at(80L)))
+}
+```
+
+`DateIntervalSet` keeps both endpoint dates. A range from a day to itself
+covers one day. An instant interval with equal endpoints is empty.
+
+```mbt check
+///|
+test {
+  let feb28 = @tempo.Date::new(2024, 2, 28)
+  let leap_day = @tempo.Date::new(2024, 2, 29)
+  let mar1 = @tempo.Date::new(2024, 3, 1)
+  let booked = @tempo.DateIntervalSet::from_array([{ start: feb28, end: mar1, }])
+  let closed = @tempo.DateIntervalSet::from_array([
+    { start: leap_day, end: leap_day, },
+  ])
+  assert_eq(booked.difference(closed).total_days(), 2L)
+  assert_eq(booked.intersection(closed), closed)
+}
+```
+
+Both types have the same set operations. `union` covers either set,
+`intersection` covers both, `a.difference(b)` removes `b` from `a`, and
+`symmetric_difference` covers exactly one set. `gaps(window)` returns the
+uncovered portions of the window, including gaps at either end.
+
+Construction takes O(n log n) time. It ignores reversed ranges and merges
+overlap and adjacency, including intervals that touch at an excluded end.
+`to_array()` returns a fresh copy of the resulting ranges in chronological
+order. Combining two sets takes linear time and leaves both unchanged.
+`contains` uses binary search.
+
+`total_duration_checked()` returns `None` if the sum of the covered durations
+overflows signed nanoseconds. Gaps do not count toward the limit.
+`total_days()` returns an exact `Int64` across the full calendar.
+
 ## Weekday navigation
 
 `Date::next`/`previous` find the nearest date on a weekday (strictly

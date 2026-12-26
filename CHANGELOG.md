@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `IntervalSet` and `DateIntervalSet` merge overlapping or adjacent ranges.
+  Both support union, intersection, difference, symmetric difference, membership
+  and gaps inside a window. Use `total_duration_checked` for elapsed time or
+  `total_days` for a calendar day count.
+
 ## [0.10.1] - 2026-12-26
 
 ### Fixed

@@ -109,6 +109,19 @@ pub fn DateInterval::not_equal(Self, Self) -> Bool
 pub fn DateInterval::overlaps(Self, Self) -> Bool
 pub fn DateInterval::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+type DateIntervalSet
+pub fn DateIntervalSet::contains(Self, Date) -> Bool
+pub fn DateIntervalSet::difference(Self, Self) -> Self
+pub fn DateIntervalSet::from_array(ArrayView[DateInterval]) -> Self
+pub fn DateIntervalSet::gaps(Self, DateInterval) -> Self
+pub fn DateIntervalSet::intersection(Self, Self) -> Self
+pub fn DateIntervalSet::is_empty(Self) -> Bool
+pub fn DateIntervalSet::symmetric_difference(Self, Self) -> Self
+pub fn DateIntervalSet::to_array(Self) -> Array[DateInterval]
+pub fn DateIntervalSet::total_days(Self) -> Int64
+pub fn DateIntervalSet::union(Self, Self) -> Self
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct DateTime {
   date : Date
@@ -286,6 +299,19 @@ pub fn Interval::overlaps(Self, Self) -> Bool
 pub fn Interval::to_duration(Self) -> Duration
 pub fn Interval::to_duration_checked(Self) -> Duration?
 pub fn Interval::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+type IntervalSet
+pub fn IntervalSet::contains(Self, DateTime) -> Bool
+pub fn IntervalSet::difference(Self, Self) -> Self
+pub fn IntervalSet::from_array(ArrayView[Interval]) -> Self
+pub fn IntervalSet::gaps(Self, Interval) -> Self
+pub fn IntervalSet::intersection(Self, Self) -> Self
+pub fn IntervalSet::is_empty(Self) -> Bool
+pub fn IntervalSet::symmetric_difference(Self, Self) -> Self
+pub fn IntervalSet::to_array(Self) -> Array[Interval]
+pub fn IntervalSet::total_duration_checked(Self) -> Duration?
+pub fn IntervalSet::union(Self, Self) -> Self
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum Month {
