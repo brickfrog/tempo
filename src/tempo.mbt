@@ -348,9 +348,9 @@ pub struct DateTime {
 /// numeric offset but no IANA time zone. The stored instant is normalized UTC;
 /// the offset is retained only as a display hint.
 #derive(Eq, Compare, Hash, Debug)
-pub struct FixedOffsetDateTime {
-  priv utc : DateTime
-  priv offset_seconds : Int32
+struct FixedOffsetDateTime {
+  utc : DateTime
+  offset_seconds : Int32
 }
 
 ///|

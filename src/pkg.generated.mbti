@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "brickfrog/tempo"
 
 import {
@@ -253,9 +253,7 @@ pub impl @json.FromJson for Duration
 pub impl @json.ToJson for Duration
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub struct FixedOffsetDateTime {
-  // private fields
-}
+type FixedOffsetDateTime
 pub fn FixedOffsetDateTime::compare(Self, Self) -> Int32
 pub fn FixedOffsetDateTime::equal(Self, Self) -> Bool
 pub fn FixedOffsetDateTime::format(Self) -> String

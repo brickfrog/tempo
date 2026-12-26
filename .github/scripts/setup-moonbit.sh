@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Match the locally validated 2026-11-26 CLI / compiler bundle.
-readonly MOONBIT_VERSION='1.0.0-rc1+3c0520448'
-readonly MOONBIT_VERSION_URL='1.0.0-rc1%2B3c0520448'
+# Match the locally validated 1.0.0-rc3 CLI / compiler bundle.
+readonly MOONBIT_VERSION='1.0.0-rc3+59b6157b9'
+readonly MOONBIT_VERSION_URL='1.0.0-rc3%2B59b6157b9'
 readonly MOONBIT_BASE_URL='https://cli.moonbitlang.com'
-readonly CORE_SHA256='a3f7d82f1195e28ad9aad7b9b8b4cbca490cbf8146b306a376ea3beba4173751'
+readonly CORE_SHA256='29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8'
 
 # These are the two architectures used by the repository's hosted CI jobs.
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)
     target='linux-x86_64'
-    toolchain_sha256='113527a9037fe12e463e6ac1e7698116bf703730243096328e4ac7e2774307c0'
+    toolchain_sha256='578dae6dfa7abb5d2a3e7c5072457daeacfeb0ae025623a987a576d43cc10e74'
     ;;
   Darwin-arm64)
     target='darwin-aarch64'
-    toolchain_sha256='c0d96efba88ba40f59c0e08fb97dd4a8a44e09c17591536817aea4873351394a'
+    toolchain_sha256='a9cd546ac6b2580eb84a897d47e4796089521678b9ff52c2a1f753619238bcda'
     ;;
   *)
     printf 'Unsupported CI platform: %s\n' "$(uname -s)-$(uname -m)" >&2
