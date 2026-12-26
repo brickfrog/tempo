@@ -1348,7 +1348,7 @@ fn floor_mod64(a : Int64, b : Int64) -> Int64 {
 ///|
 /// Parse a calendar date in 'YYYY-MM-DD' format.
 pub fn Date::parse(s : String) -> Date raise TempoError {
-  let v = s.exact_view()
+  let v = parser_view(s)
   let (year, v) = parse_digits(v, 4)
   let v = consume(v, '-')
   let (month, v) = parse_digits(v, 2)
@@ -1368,7 +1368,7 @@ pub fn Date::parse(s : String) -> Date raise TempoError {
 /// exactly 3 digits for the day-of-year, and end-of-input. Expanded-year output
 /// from `Date::format_ordinal` is not accepted.
 pub fn Date::parse_ordinal(s : String) -> Date raise TempoError {
-  let v = s.exact_view()
+  let v = parser_view(s)
   let (year, v) = parse_digits(v, 4)
   let v = consume(v, '-')
   let (day_of_year, v) = parse_digits(v, 3)
@@ -1388,7 +1388,7 @@ pub fn Date::parse_ordinal(s : String) -> Date raise TempoError {
 /// weekday, and end-of-input. Expanded-year output from `Date::format_iso_week`
 /// is not accepted.
 pub fn Date::parse_iso_week(s : String) -> Date raise TempoError {
-  let v = s.exact_view()
+  let v = parser_view(s)
   let (week_year, v) = parse_digits(v, 4)
   let v = consume(v, '-')
   let v = consume(v, 'W')
@@ -1405,7 +1405,7 @@ pub fn Date::parse_iso_week(s : String) -> Date raise TempoError {
 ///|
 /// Parse a calendar year-month in 'YYYY-MM' format.
 pub fn YearMonth::parse(s : String) -> YearMonth raise TempoError {
-  let v = s.exact_view()
+  let v = parser_view(s)
   let (year, v) = parse_digits(v, 4)
   let v = consume(v, '-')
   let (month, v) = parse_digits(v, 2)
@@ -3067,6 +3067,20 @@ fn Duration::to_string_repr(self : Duration) -> String {
 
 // ─── RFC 3339 parsing ─────────────────────────────────────────────────────────
 
+// View parser input after rejecting surrogates. No supported format contains
+// characters outside the BMP, and matching a `Char` pattern against an unpaired
+// surrogate aborts.
+
+///|
+fn parser_view(s : String) -> StringView raise TempoError {
+  for i in 0..<s.length() {
+    if s[i].is_surrogate() {
+      raise TempoError("unexpected character at index \{i}")
+    }
+  }
+  s.exact_view()
+}
+
 // Parse exactly `n` ASCII decimal digits from a StringView,
 // returning (value, rest).
 
@@ -3186,7 +3200,7 @@ fn reject_period_order() -> Unit raise TempoError {
 /// in year, month, day order. A standalone week count (`PnW`) is stored as
 /// days. Time components and any `T` separator are rejected.
 pub fn Period::parse(s : String) -> Period raise TempoError {
-  let v = match s.exact_view() {
+  let v = match parser_view(s) {
     ['P', .. rest] => rest
     [c, ..] => raise TempoError("expected 'P', got '\{c}'")
     [] => raise TempoError("unexpected end of input, expected 'P'")
@@ -3316,7 +3330,7 @@ fn duration_reject_time_order() -> Unit raise TempoError {
 /// Calendar units (`Y` years or date-part `M` months) raise `TempoError`; use a
 /// calendar-period representation for those units.
 pub fn Duration::parse_iso(s : String) -> Duration raise TempoError {
-  let (negative, v) = match s.exact_view() {
+  let (negative, v) = match parser_view(s) {
     ['-', .. rest] => (true, rest)
     ['+', .. rest] => (false, rest)
     v => (false, v)
@@ -3445,7 +3459,7 @@ pub fn FixedOffsetDateTime::parse(
 
 ///|
 fn parse_rfc3339_parts(s : String) -> (DateTime, Int32) raise TempoError {
-  let v = s.exact_view()
+  let v = parser_view(s)
   let (year, v) = parse_digits(v, 4)
   let v = consume(v, '-')
   let (month, v) = parse_digits(v, 2)
@@ -3516,7 +3530,7 @@ fn parse_rfc3339_parts(s : String) -> (DateTime, Int32) raise TempoError {
 ///|
 /// Parse a time-of-day string: `HH:MM:SS` or `HH:MM:SS.fraction`.
 pub fn Time::parse(s : String) -> Time raise TempoError {
-  let v = s.exact_view()
+  let v = parser_view(s)
   let (hour, v) = parse_digits(v, 2)
   let v = consume(v, ':')
   let (minute, v) = parse_digits(v, 2)

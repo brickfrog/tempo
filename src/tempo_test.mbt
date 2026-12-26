@@ -2950,6 +2950,22 @@ test "DateTime::parse unexpected EOF in digits" {
 }
 
 ///|
+test "parsers raise on unpaired surrogates" {
+  let high = "\u{1F600}".unsafe_substring(start=0, end=1)
+  for input in [high, "0000\{high}0"] {
+    assert_raises(() => @tempo.Date::parse(input))
+    assert_raises(() => @tempo.Date::parse_ordinal(input))
+    assert_raises(() => @tempo.Date::parse_iso_week(input))
+    assert_raises(() => @tempo.YearMonth::parse(input))
+    assert_raises(() => @tempo.Time::parse(input))
+    assert_raises(() => @tempo.DateTime::parse(input))
+    assert_raises(() => @tempo.FixedOffsetDateTime::parse(input))
+    assert_raises(() => @tempo.Duration::parse_iso(input))
+    assert_raises(() => @tempo.Period::parse(input))
+  }
+}
+
+///|
 test "DateTime::parse bad separator" {
   assert_raises(() => @tempo.DateTime::parse("2024-03-15X12:00:00Z"))
 }
