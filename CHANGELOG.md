@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-26
+
 ### Fixed
 
 - Parsers raise `TempoError` for strings with unpaired UTF-16 surrogates
   instead of aborting.
+- Support MoonBit 1.0.0-rc3 without deprecation warnings while keeping the
+  existing comparison methods available.
 
 ## [0.10.0] - 2026-12-11
 
