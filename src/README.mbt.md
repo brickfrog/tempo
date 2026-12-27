@@ -1,7 +1,7 @@
 # tempo
 
 UTC date/time library for MoonBit. RFC 3339 parsing, Unix timestamp conversion,
-calendar and duration arithmetic. No external dependencies.
+calendar and duration arithmetic, and business calendars. No external dependencies.
 
 In your `moon.pkg`:
 
@@ -460,6 +460,71 @@ order. Combining two sets takes linear time and leaves both unchanged.
 `total_duration_checked()` returns `None` if the sum of the covered durations
 overflows signed nanoseconds. Gaps do not count toward the limit.
 `total_days()` returns an exact `Int64` across the full calendar.
+
+## Business calendars
+
+`BusinessCalendar` combines a weekly schedule with a `DateIntervalSet` of
+whole-day closures. The default opens Monday through Friday. Supply your own
+holidays and shutdowns as inclusive ranges. Overlap, duplicates, and holidays
+on days that are already closed never remove a working day twice.
+
+For example, January 31 falls on a Saturday in 2026. With Monday and Tuesday
+closed, the next open date is Wednesday, February 4. A deadline that must
+stay in January rolls back to Friday instead.
+
+```mbt check
+///|
+test {
+  let closures = @tempo.DateIntervalSet::from_array([
+    {
+      start: @tempo.Date::parse("2026-02-02"),
+      end: @tempo.Date::parse("2026-02-03"),
+    },
+  ])
+  let cal = @tempo.BusinessCalendar::new(closures~)
+  let friday = @tempo.Date::parse("2026-01-30")
+  let due = @tempo.Date::parse("2026-01-31")
+  let wednesday = @tempo.Date::parse("2026-02-04")
+  assert_false(cal.is_open(due))
+  assert_eq(cal.roll(due, Following), Some(wednesday))
+  assert_eq(cal.roll(due, ModifiedFollowing), Some(friday))
+  assert_eq(cal.advance(due, -1L), Some(friday))
+  assert_eq(cal.advance(due, 0L, rule=Preceding), Some(friday))
+  assert_eq(cal.open_days_until(friday, wednesday), 1L)
+  assert_eq(cal.open_days_until(wednesday, friday), -1L)
+}
+```
+
+`roll` leaves an open date unchanged. On a closed date, `Following` searches
+forward and `Preceding` searches backward. `ModifiedFollowing` and
+`ModifiedPreceding` reverse direction once from the original date if the
+first choice crosses a month or year boundary or runs out of calendar.
+If a whole month is closed, the fallback can land outside that month.
+
+`advance` rolls once (default `Following`), then moves by the signed number
+of open days. An offset of zero returns the rolled date. Both methods return
+`None` if the requested date cannot be reached, including when closures
+cover the entire calendar.
+
+`open_days_until(a, b)` counts open dates in `[a, b)` for ordered inputs.
+Reversing the arguments negates the count, just like `Date::days_until_i64`.
+The result fits in `Int64` across the full calendar. Each query uses binary
+search over the closures, so it can skip long shutdowns in one step.
+
+The seven entries in `weekmask` run Monday through Sunday. A different
+length or an all-false mask raises `TempoError`. Here is a Sunday–Thursday
+schedule.
+
+```mbt check
+///|
+test {
+  let cal = @tempo.BusinessCalendar::new(weekmask=[
+    true, true, true, true, false, false, true,
+  ])
+  let friday = @tempo.Date::parse("2026-11-06")
+  assert_eq(cal.roll(friday, Following), Some(@tempo.Date::parse("2026-11-08")))
+}
+```
 
 ## Weekday navigation
 
