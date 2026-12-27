@@ -893,10 +893,10 @@ See the [project roadmap](https://github.com/brickfrog/tempo/blob/main/ROADMAP.m
 
 ## Development
 
-CI uses MoonBit compiler/core `1.0.0-rc3+59b6157b9` with moon/moonrun
-`0.1.20261218`. Both CI and Copilot
-setup use the same checked-in, checksum-verified installer at
-`.github/scripts/setup-moonbit.sh`, covering Linux x86-64 and macOS ARM64.
+CI runs the native, JavaScript and Wasm GC tests on Ubuntu x86-64 using
+MoonBit compiler/core `1.0.0-rc3+59b6157b9` and moon/moonrun `0.1.20261218`.
+CI and Copilot setup share the checksum-verified installer at
+`.github/scripts/setup-moonbit.sh`. The installer also supports macOS ARM64.
 
 The test commands below also execute the MoonBit examples in this README.
 
