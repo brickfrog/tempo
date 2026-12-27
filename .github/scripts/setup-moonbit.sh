@@ -7,7 +7,7 @@ readonly MOONBIT_VERSION_URL='1.0.0-rc3%2B59b6157b9'
 readonly MOONBIT_BASE_URL='https://cli.moonbitlang.com'
 readonly CORE_SHA256='29b5deb23d0deee17dfac59f71a68e74df41d5c6fc3a94a8029a50404c88c5e8'
 
-# These are the two architectures used by the repository's hosted CI jobs.
+# Hosted CI runs on Linux x86-64. macOS ARM64 is available for manual checks.
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)
     target='linux-x86_64'

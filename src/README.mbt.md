@@ -1,7 +1,8 @@
 # tempo
 
 UTC date/time library for MoonBit. RFC 3339 parsing, Unix timestamp conversion,
-calendar and duration arithmetic, and business calendars. No external dependencies.
+calendar and duration arithmetic, business calendars, and recurring business
+schedules. No external dependencies.
 
 In your `moon.pkg`:
 
@@ -526,6 +527,74 @@ test {
 }
 ```
 
+## Recurring business schedules
+
+Use `nth_open_day` to find a single date, or `monthly` to repeat a rule
+from an anchor month. For example, a team that closes on New Year's Day
+can find its third working day in January and the last working day of
+each quarter.
+
+```mbt check
+///|
+test {
+  let holiday = @tempo.Date::new(2026, 1, 1)
+  let cal = @tempo.BusinessCalendar::new(
+    closures=@tempo.DateIntervalSet::from_array([
+      { start: holiday, end: holiday, },
+    ]),
+  )
+  let jan = @tempo.YearMonth::new(2026, 1)
+  assert_eq(cal.nth_open_day(jan, 3), Some(@tempo.Date::new(2026, 1, 6)))
+  let quarter = cal.monthly(jan.plus_months(2), OpenDay(-1), every_months=3)
+  assert_eq(quarter.date_at(0L), Some(@tempo.Date::new(2026, 3, 31)))
+  assert_eq(quarter.date_at(1L), Some(@tempo.Date::new(2026, 6, 30)))
+}
+```
+
+Each period starts from the original anchor. January 31 can clamp to
+February 28 and still produce March 31. Choose `Skip` to omit February
+instead.
+
+```mbt check
+///|
+test {
+  let cal = @tempo.BusinessCalendar::new()
+  let jan = @tempo.YearMonth::new(2023, 1)
+  let due = cal.monthly(jan, DayOfMonth(31, Clamp))
+  assert_eq(due.date_at(1L), Some(@tempo.Date::new(2023, 2, 28)))
+  assert_eq(due.date_at(2L), Some(@tempo.Date::new(2023, 3, 31)))
+  let strict = cal.monthly(jan, DayOfMonth(31, Skip))
+  assert_eq(strict.occurrences(3).collect(), [
+    (jan, @tempo.Date::new(2023, 1, 31)),
+    (jan.plus_months(2), @tempo.Date::new(2023, 3, 31)),
+  ])
+}
+```
+
+- `OpenDay(1)` selects the first open day, `OpenDay(-1)` the last.
+  The date stays in the scheduled month. If there are too few open days,
+  the period has no date.
+- `DayOfMonth(31, Clamp)` selects the 31st or the last day of a shorter
+  month. `DayOfMonth(31, Skip)` requires an actual 31st.
+- `EndOfMonth` selects the last calendar day. With the default
+  `roll=Following`, a Saturday month-end can move into the next month.
+- `NthWeekday(Friday, 3)` selects the third Friday. Use a negative ordinal
+  to count from the end. A missing fifth weekday skips that period.
+
+The last three rules roll the selected date once using any business day
+convention above. `every_months` defaults to 1 and must be positive. Use 3
+for quarterly or 12 for yearly schedules. Invalid steps, days outside 1–31,
+and zero or out-of-range ordinals (up to 31 open days or 5 weekdays in
+either direction) raise `TempoError` when creating a schedule.
+A direct `nth_open_day` lookup returns `None` for an invalid or absent day.
+
+`date_at(0L)` selects the anchor period. Negative indices go backward.
+Missing dates, unreachable adjustments, and indices outside the calendar
+return `None`. `occurrences(12, start=-1L)` lazily examines 12 periods
+starting one period before the anchor. Skips consume a period. Each pair
+keeps the scheduled month alongside its adjusted date, so two deadlines
+that roll onto the same day remain distinct.
+
 ## Weekday navigation
 
 `Date::next`/`previous` find the nearest date on a weekday (strictly
@@ -824,10 +893,10 @@ See the [project roadmap](https://github.com/brickfrog/tempo/blob/main/ROADMAP.m
 
 ## Development
 
-CI uses MoonBit compiler/core `1.0.0-rc3+59b6157b9` with moon/moonrun
-`0.1.20261218`. Both CI and Copilot
-setup use the same checked-in, checksum-verified installer at
-`.github/scripts/setup-moonbit.sh`, covering Linux x86-64 and macOS ARM64.
+CI runs the native, JavaScript and Wasm GC tests on Ubuntu x86-64 using
+MoonBit compiler/core `1.0.0-rc3+59b6157b9` and moon/moonrun `0.1.20261218`.
+CI and Copilot setup share the checksum-verified installer at
+`.github/scripts/setup-moonbit.sh`. The installer also supports macOS ARM64.
 
 The test commands below also execute the MoonBit examples in this README.
 

@@ -110,6 +110,8 @@ See the [changelog](CHANGELOG.md) for the new checked arithmetic APIs.
 - `IntervalSet` and `DateIntervalSet` combine normalized time and date ranges.
 - `BusinessCalendar` uses a weekly schedule and caller-supplied closures for
   rolling, counting, and advancing by open days.
+- `BusinessSchedule` repeats a rule every one or more months, with explicit
+  short-month policies and business day adjustments.
 
 ---
 
