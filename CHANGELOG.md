@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `BusinessCalendar` combines a Monday-first week mask with inclusive
+  `DateIntervalSet` closures. Check open dates, roll with four business day
+  conventions, advance by a signed offset, or count open days in a half-open
+  range across the full calendar.
 - `IntervalSet` and `DateIntervalSet` merge overlapping or adjacent ranges.
   Both support union, intersection, difference, symmetric difference, membership
   and gaps inside a window. Use `total_duration_checked` for elapsed time or

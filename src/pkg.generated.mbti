@@ -20,6 +20,21 @@ pub fn TempoError::to_string(Self) -> String
 pub impl Show for TempoError
 
 // Types and methods
+type BusinessCalendar
+pub fn BusinessCalendar::advance(Self, Date, Int64, rule? : BusinessDayConvention) -> Date?
+pub fn BusinessCalendar::is_open(Self, Date) -> Bool
+pub fn BusinessCalendar::new(weekmask? : ArrayView[Bool], closures? : DateIntervalSet) -> Self raise TempoError
+pub fn BusinessCalendar::open_days_until(Self, Date, Date) -> Int64
+pub fn BusinessCalendar::roll(Self, Date, BusinessDayConvention) -> Date?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BusinessDayConvention {
+  Following
+  Preceding
+  ModifiedFollowing
+  ModifiedPreceding
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct Date {
   year : Int32
