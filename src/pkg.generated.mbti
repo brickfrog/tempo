@@ -23,7 +23,9 @@ pub impl Show for TempoError
 type BusinessCalendar
 pub fn BusinessCalendar::advance(Self, Date, Int64, rule? : BusinessDayConvention) -> Date?
 pub fn BusinessCalendar::is_open(Self, Date) -> Bool
+pub fn BusinessCalendar::monthly(Self, YearMonth, MonthlyRule, every_months? : Int32, roll? : BusinessDayConvention) -> BusinessSchedule raise TempoError
 pub fn BusinessCalendar::new(weekmask? : ArrayView[Bool], closures? : DateIntervalSet) -> Self raise TempoError
+pub fn BusinessCalendar::nth_open_day(Self, YearMonth, Int32) -> Date?
 pub fn BusinessCalendar::open_days_until(Self, Date, Date) -> Int64
 pub fn BusinessCalendar::roll(Self, Date, BusinessDayConvention) -> Date?
 
@@ -34,6 +36,10 @@ pub(all) enum BusinessDayConvention {
   ModifiedFollowing
   ModifiedPreceding
 }
+
+type BusinessSchedule
+pub fn BusinessSchedule::date_at(Self, Int64) -> Date?
+pub fn BusinessSchedule::occurrences(Self, Int32, start? : Int64) -> Iter[(YearMonth, Date)]
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct Date {
@@ -328,6 +334,12 @@ pub fn IntervalSet::to_array(Self) -> Array[Interval]
 pub fn IntervalSet::total_duration_checked(Self) -> Duration?
 pub fn IntervalSet::union(Self, Self) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum MissingDayPolicy {
+  Clamp
+  Skip
+}
+
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum Month {
   January
@@ -361,6 +373,14 @@ pub fn Month::to_int(Self) -> Int32
 pub fn Month::to_repr(Self) -> @debug.Repr
 pub fn Month::to_string(Self) -> String
 pub impl Show for Month
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MonthlyRule {
+  OpenDay(Int32)
+  DayOfMonth(Int32, MissingDayPolicy)
+  EndOfMonth
+  NthWeekday(Weekday, Int32)
+}
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct Period {

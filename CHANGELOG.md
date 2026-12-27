@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `BusinessCalendar::nth_open_day` finds an open date from either end of a
+  month. `BusinessCalendar::monthly` schedules recurring open days, fixed
+  dates, month ends, or weekdays. Query a signed period index or iterate a
+  bounded window with the scheduled month and adjusted date kept together.
 - `BusinessCalendar` combines a Monday-first week mask with inclusive
   `DateIntervalSet` closures. Check open dates, roll with four business day
   conventions, advance by a signed offset, or count open days in a half-open
